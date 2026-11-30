@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
 import {
   inquiryLabels,
   maxReferenceFiles,
@@ -24,15 +25,14 @@ const allowedPayloadFields = new Set([
 
 type Attachment = { filename: string; content: string };
 
-function clientIp(request: NextRequest) {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "unknown";
-}
-
-function rateLimited(ip: string) {
+function rateLimited(email: string) {
   const now = Date.now();
-  const current = rateLimit.get(ip);
+  // Do not trust client-supplied proxy headers or keep email addresses in memory.
+  const key = createHash("sha256").update(email).digest("hex");
+  for (const [entry, value] of rateLimit) if (value.resetAt <= now) rateLimit.delete(entry);
+  const current = rateLimit.get(key);
   if (!current || current.resetAt <= now) {
-    rateLimit.set(ip, { count: 1, resetAt: now + rateLimitWindowMs });
+    rateLimit.set(key, { count: 1, resetAt: now + rateLimitWindowMs });
     return false;
   }
   current.count += 1;
@@ -90,7 +90,7 @@ async function validateAttachments(files: File[]): Promise<Attachment[] | { erro
   return attachments;
 }
 
-async function verifyTurnstile(token: string | undefined, ip: string) {
+async function verifyTurnstile(token: string | undefined) {
   const secret = process.env.TURNSTILE_SECRET_KEY;
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   if (!secret && !siteKey) return process.env.NODE_ENV === "production" ? { valid: false, configurationError: true } : { valid: true };
@@ -98,7 +98,7 @@ async function verifyTurnstile(token: string | undefined, ip: string) {
   if (!token) return { valid: false };
 
   try {
-    const body = new URLSearchParams({ secret, response: token, remoteip: ip });
+    const body = new URLSearchParams({ secret, response: token });
     const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body, cache: "no-store" });
     const result = await response.json() as { success?: boolean };
     return { valid: response.ok && result.success === true };
@@ -139,9 +139,6 @@ async function sendEmail({ to, from, subject, text, replyTo, attachments }: { to
 
 export async function POST(request: NextRequest) {
   if (!requestIsSameOrigin(request)) return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
-  const ip = clientIp(request);
-  if (rateLimited(ip)) return NextResponse.json({ error: "Too many inquiries. Please try again later." }, { status: 429 });
-
   const parsed = await parseRequest(request);
   if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: parsed.status ?? 400 });
   const payload = normalizeInquiry(parsed.payloadInput);
@@ -157,7 +154,7 @@ export async function POST(request: NextRequest) {
   const attachments = await validateAttachments(parsed.files);
   if ("error" in attachments) return NextResponse.json({ error: attachments.error }, { status: attachments.status });
 
-  const turnstile = await verifyTurnstile(payload.turnstileToken, ip);
+  const turnstile = await verifyTurnstile(payload.turnstileToken);
   if (turnstile.configurationError) return NextResponse.json({ error: "Inquiry verification is not configured correctly. Please contact us directly." }, { status: 503 });
   if (!turnstile.valid) return NextResponse.json({ error: "Verification failed. Please refresh and try again." }, { status: 403 });
 
@@ -169,6 +166,8 @@ export async function POST(request: NextRequest) {
     logDelivery("inquiry_delivery_configuration_missing", payload, false, missingConfiguration);
     return NextResponse.json({ error: "Inquiry delivery is not configured yet. Please contact us directly." }, { status: 503 });
   }
+
+  if (rateLimited(payload.email)) return NextResponse.json({ error: "You've sent several inquiries recently. Please wait 15 minutes and try again." }, { status: 429 });
 
   try {
     await sendEmail({ to, from, subject: subjectFor(payload), text: emailText(payload, attachments), replyTo: payload.email, attachments });
