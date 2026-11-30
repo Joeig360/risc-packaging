@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { maxReferenceFiles, maxReferenceFileSizeBytes, maxReferenceFilesTotalBytes, referenceFileExtensions, inquiryLabels, inquiryTypes, type InquiryFieldErrors, type InquiryPayload, type InquiryType } from "@/lib/inquiry";
+import { maxReferenceFiles, maxReferenceFileSizeBytes, maxReferenceFilesTotalBytes, referenceFileExtensions, inquiryLabels, inquiryTypes, normalizeInquiry, validateInquiry, type InquiryFieldErrors, type InquiryPayload, type InquiryType } from "@/lib/inquiry";
 import { TurnstileWidget } from "@/components/forms/turnstile-widget";
 import type { InquiryProduct } from "@/lib/inquiry-products";
 
@@ -51,12 +51,20 @@ export function ProjectInquiryForm({ initialProduct, initialContext = {} }: { in
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isSubmitting.current || status === "submitting") return;
+    const fieldErrors = validateInquiry(normalizeInquiry(values));
+    if (Object.keys(fieldErrors).length || fileError) {
+      setErrors(fieldErrors);
+      setFormError("Please review the highlighted fields before sending your inquiry.");
+      setStatus("error");
+      return;
+    }
     isSubmitting.current = true; setStatus("submitting"); setErrors({}); setFormError(""); analyticsEvent("inquiry_form_submit", values);
     try {
       const formData = new FormData();
       formData.append("payload", JSON.stringify(values));
       files.forEach((file) => formData.append("files", file));
       const response = await fetch("/api/inquiries", { method: "POST", body: formData });
+      if (response.status === 429) { setFormError("You've made several requests recently. Please wait a few minutes and try again."); setStatus("error"); isSubmitting.current = false; return; }
       const result = await response.json() as { success?: boolean; error?: string; fieldErrors?: InquiryFieldErrors };
       if (!response.ok || !result.success) { setErrors(result.fieldErrors ?? {}); setFormError(result.error ?? "We could not submit your inquiry. Please try again."); setStatus("error"); isSubmitting.current = false; analyticsEvent("inquiry_form_error", values); return; }
       setStatus("success"); analyticsEvent("inquiry_form_success", values);
