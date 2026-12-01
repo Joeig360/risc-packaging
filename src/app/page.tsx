@@ -1,6 +1,7 @@
 import { HomepageV3 } from "@/components/home/v3/HomepageV3";
 import { createMetadata } from "@/lib/seo";
 import { getHomeHero } from "@/lib/sanity-home-hero";
+import { getPublishedCatalog } from "@/lib/sanity-products";
 import { connection } from "next/server";
 
 export const metadata = createMetadata({
@@ -9,5 +10,6 @@ export const metadata = createMetadata({
 
 export default async function Home() {
   await connection();
-  return <HomepageV3 hero={await getHomeHero()} />;
+  const [hero, catalog] = await Promise.all([getHomeHero(), getPublishedCatalog()]);
+  return <HomepageV3 hero={hero} catalog={catalog} />;
 }

@@ -1,4 +1,5 @@
-import Image from "next/image";
+import { ProductImage } from "@/components/products/ProductImage";
+import { ProductGallery } from "@/components/products/ProductGallery";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { KeyBenefits } from "@/components/products/KeyBenefits";
@@ -70,7 +71,7 @@ export function ProductDetailSample({ product }: { product: B2BProduct }) {
       <section className="bg-ivory py-8 md:py-12" aria-labelledby="product-heading">
         <div className="mx-auto grid max-w-[var(--container-wide)] gap-8 px-[var(--page-gutter)] lg:grid-cols-2 lg:items-center lg:gap-16">
           <div className="order-2 relative aspect-square overflow-hidden bg-paper lg:order-1">
-            <Image src={product.heroImage.src} alt={product.heroImage.alt} fill priority sizes="(max-width:1023px) 100vw, 46vw" className="object-contain" />
+            <ProductImage src={product.heroImage.src} alt={product.heroImage.alt} fallbackSrc={product.heroImage.fallbackSrc} fallbackAlt={product.heroImage.fallbackAlt} fill priority sizes="(max-width:1023px) 100vw, 46vw" className="object-contain" />
           </div>
           <div className="order-1 lg:order-2">
             <p className="text-xs tracking-[.16em] text-slate">SOOYAN / SKINCARE</p>
@@ -79,7 +80,7 @@ export function ProductDetailSample({ product }: { product: B2BProduct }) {
               <div><dt className="text-xs tracking-[.12em] text-slate">FORMAT</dt><dd className="mt-2 text-base">{product.format}</dd></div>
               <div><dt className="text-xs tracking-[.12em] text-slate">SIZE</dt><dd className="mt-2 text-base">{product.size}</dd></div>
             </dl>
-            <p className="mt-5 max-w-lg leading-7 text-slate">{detail.description}</p>
+            <p className="mt-5 max-w-lg leading-7 text-slate">{product.descriptionOverride || detail.description}</p>
             <div className="mt-6 flex flex-col gap-3 sm:items-start">
               <Button href={requestHref}>REQUEST THIS PRODUCT</Button>
               <Link href="#packaging-options" className="inline-flex min-h-11 items-center text-xs font-semibold tracking-[.1em] underline-offset-4 hover:underline">PRIVATE LABEL & PACKAGING OPTIONS <span aria-hidden="true" className="ml-3">↓</span></Link>
@@ -88,6 +89,7 @@ export function ProductDetailSample({ product }: { product: B2BProduct }) {
         </div>
       </section>
 
+      <ProductGallery product={product} />
       <section className="py-12 md:py-16" aria-labelledby="features-heading">
         <div className="mx-auto max-w-[var(--container-wide)] px-[var(--page-gutter)]">
           <h2 id="features-heading" className="font-display text-3xl md:text-4xl">Product highlights</h2>
