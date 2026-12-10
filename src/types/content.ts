@@ -94,9 +94,13 @@ export type B2BProductCollection = "skincare" | "peptides" | "hair-scalp" | "eye
 export type B2BProductImage = {
   src: string;
   alt: string;
+  fallbackSrc?: string;
+  fallbackAlt?: string;
   status: "approved-concept" | "approved-sooyan" | "temporary-catalogue-source" | "placeholder";
 };
 export type B2BProduct = {
+  filterFormat?: string;
+  descriptionOverride?: string;
   slug: string;
   name: string;
   collection: B2BProductCollection;

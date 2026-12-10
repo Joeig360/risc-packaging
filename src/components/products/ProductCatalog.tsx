@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { ProductImage } from "@/components/products/ProductImage";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { B2BProduct } from "@/types/content";
@@ -14,7 +14,7 @@ type Selected = Record<FilterKey, string[]>;
 const blankSelected = (): Selected => ({ format: [] });
 
 function productType(product: B2BProduct) {
-  const format = product.format.toLowerCase();
+  const format = (product.filterFormat ?? product.format).toLowerCase();
   if (product.collection === "hair-scalp" || format.includes("scalp") || format.includes("shampoo") || format.includes("conditioner")) return "Scalp Care";
   if (product.collection === "eye-lash" || product.category === "Eye Care" || format.includes("eye") || format.includes("lash")) return "Eye Care";
   if (format.includes("body")) return "Body Care";
@@ -37,7 +37,7 @@ export function ProductCard({ product, compact = false }: { product: B2BProduct;
   return <article className={`group border-t border-line pt-4 ${compact ? "flex h-full min-w-0 flex-col" : ""}`} data-product-card={product.slug}>
     <Link href={`/products/${product.slug}`} className={compact ? "flex h-full min-w-0 flex-col" : "block"}>
       <div className={`relative overflow-hidden bg-ivory ${compact ? "aspect-square" : "aspect-[4/5]"}`}>
-        <Image src={product.heroImage.src} alt={product.heroImage.alt} fill sizes="(max-width:639px) 48vw, (max-width:1023px) 32vw, 24vw" className={`${compact ? "object-contain p-3 sm:p-4" : "object-cover"} transition-transform duration-700 motion-reduce:transition-none group-hover:scale-[1.025]`} />
+        <ProductImage src={product.heroImage.src} alt={product.heroImage.alt} fallbackSrc={product.heroImage.fallbackSrc} fallbackAlt={product.heroImage.fallbackAlt} fill sizes="(max-width:639px) 48vw, (max-width:1023px) 32vw, 24vw" className={`${compact ? "object-contain p-3 sm:p-4" : "object-contain p-2 sm:p-4"} transition-transform duration-700 motion-reduce:transition-none group-hover:scale-[1.025]`} />
       </div>
       <p className={`mt-4 text-xs tracking-[.13em] text-slate ${compact ? "min-h-10" : ""}`}>{product.format.toUpperCase()} / {product.size}</p>
       <h3 className={`mt-2 font-display leading-tight group-hover:text-accent ${compact ? "text-xl sm:text-2xl" : "text-2xl"}`}>{product.name}</h3>

@@ -1,8 +1,10 @@
 import type { CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { b2bProducts } from "@/content/catalog-products";
+import type { B2BProduct } from "@/types/content";
+import { ProductImage } from "@/components/products/ProductImage";
 import { HeroV3 } from "./HeroV3";
+import type { HeroContent } from "@/lib/sanity-home-hero";
 import products from "./featured-products-v2.module.css";
 import styles from "./home-v3.module.css";
 import packaging from "./packaging-solutions.module.css";
@@ -17,9 +19,10 @@ const selection = [
   { slug: "ghk-cu-ahk-cu-scalp-care-spray", width: "94%" },
 ];
 
-export function HomepageV3() {
+export function HomepageV3({ hero, catalog }: { hero: HeroContent; catalog: {products: B2BProduct[]; featuredSlugs: string[]} }) {
+  const displayed = catalog.featuredSlugs.length ? catalog.featuredSlugs.map((slug, index) => ({slug, width: selection[index]?.width ?? "78%"})) : selection;
   return <div className={styles.home}>
-    <HeroV3 />
+    <HeroV3 hero={hero} />
     <section className={`${products.section} ${styles.products}`} aria-labelledby="home-v3-products-title" data-home-v3-products>
       <div className={products.inner}>
         <div className={products.heading}>
@@ -31,13 +34,13 @@ export function HomepageV3() {
           <Link className={products.catalogLink} href="/products">Explore all products <span aria-hidden="true">↗</span></Link>
         </div>
         <ul className={`${products.grid} ${styles.productGrid}`} aria-label="Featured products">
-          {selection.map(({ slug, width }) => {
-            const product = b2bProducts.find((item) => item.slug === slug);
-            if (!product) throw new Error(`Home preview product missing: ${slug}`);
+          {displayed.map(({ slug, width }) => {
+            const product = catalog.products.find((item) => item.slug === slug);
+            if (!product) return null;
             return <li key={slug} className={products.item} style={{ "--image-width": width } as CSSProperties}>
               <Link href={`/products/${product.slug}`} className={products.card} data-product={product.slug}>
                 <div className={products.visual}>
-                  <Image src={product.heroImage.src} alt={product.heroImage.alt} fill
+                  <ProductImage src={product.heroImage.src} alt={product.heroImage.alt} fallbackSrc={product.heroImage.fallbackSrc} fallbackAlt={product.heroImage.fallbackAlt} fill
                     sizes="(max-width: 767px) 44vw, (max-width: 1023px) 28vw, 18vw" className={products.image} />
                 </div>
                 <div className={products.info}>
