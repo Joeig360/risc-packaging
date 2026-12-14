@@ -1,11 +1,10 @@
-// Public business information. The email is deliberately withheld until its spelling is confirmed.
+// Public business information; the legal entity remains subject to confirmation.
 export const company = {
-  legalName: "Sooyan Beauty Solutions Co., Ltd.",
   brandName: "SOOYAN BEAUTY",
   location: "Shenzhen, China",
   city: "Shenzhen",
   countryCode: "CN",
-  email: undefined as string | undefined,
+  email: "Bonnie@sooyanbeauty.com",
   whatsapp: "+86 186 8147 3653",
   whatsappUrl: "https://wa.me/8618681473653",
 } as const;
