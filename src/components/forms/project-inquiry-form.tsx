@@ -5,6 +5,7 @@ import Link from "next/link";
 import { maxReferenceFiles, maxReferenceFileSizeBytes, maxReferenceFilesTotalBytes, referenceFileExtensions, inquiryLabels, inquiryTypes, normalizeInquiry, validateInquiry, type InquiryFieldErrors, type InquiryPayload, type InquiryType } from "@/lib/inquiry";
 import { TurnstileWidget } from "@/components/forms/turnstile-widget";
 import type { InquiryProduct } from "@/lib/inquiry-products";
+import { analyticsLocation, analyticsPath } from "@/lib/analytics-privacy";
 
 type FormValues = Omit<InquiryPayload, "customizationInterests"> & { customizationInterests: string[] };
 const businessAreas = ["Packaging", "Skincare", "Both"];
@@ -13,25 +14,16 @@ const emptyValues: FormValues = { inquiryType: "start-project", fullName: "", co
 
 declare global { interface Window { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void } }
 
-// Only fixed route categories are sent: sourceUrl and the editable productCode can contain customer input.
-function analyticsSource(source: string) {
-  if (source === "/") return "/";
-  for (const route of ["/products", "/skincare-products", "/packaging-systems", "/components", "/solutions", "/start-a-project"]) {
-    if (source === route || source.startsWith(`${route}/`) || source.startsWith(`${route}#`) || source.startsWith(`${route}?`)) return route;
-  }
-  return "/start-a-project";
-}
-
 function analyticsEvent(name: string, values: FormValues, trustedProductCode?: string, trustedSlug?: string) {
-  if (typeof window === "undefined") return;
-  const source = analyticsSource(values.sourceUrl);
+  if (typeof window === "undefined" || process.env.NEXT_PUBLIC_ENABLE_ANALYTICS !== "true" || process.env.NEXT_PUBLIC_ANALYTICS_PRIVACY_VERIFIED !== "true") return;
+  const source = analyticsPath(values.sourceUrl);
   const productCode = trustedProductCode && /^[A-Z0-9_-]{1,40}$/i.test(trustedProductCode) ? trustedProductCode : undefined;
   const productId = trustedSlug && /^[a-z0-9-]{1,160}$/.test(trustedSlug) ? trustedSlug : undefined;
   const params = { inquiry_type: values.inquiryType, source_page: source, ...(productCode ? { product_code: productCode } : {}), ...(productId ? { product_id: productId } : {}) };
   try {
     if (Array.isArray(window.dataLayer)) window.dataLayer.push({ event: name, ...params });
     if (name === "inquiry_form_success" && process.env.NEXT_PUBLIC_ENABLE_ANALYTICS === "true" && process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID && typeof window.gtag === "function") {
-      window.gtag("event", "generate_lead", { ...params, send_to: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID, page_location: `${window.location.origin}/start-a-project`, page_referrer: `${window.location.origin}${source}` });
+      window.gtag("event", "generate_lead", { ...params, send_to: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID, page_location: analyticsLocation(window.location.origin, "/start-a-project"), page_referrer: analyticsLocation(window.location.origin, source) });
     }
   } catch { /* Analytics must not affect inquiry submission. */ }
 }

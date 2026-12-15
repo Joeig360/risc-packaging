@@ -28,6 +28,15 @@ class InquiryAnalyticsTest(unittest.TestCase):
         self.submissions = []
         self.status_code = 200
         self.payload = {'success': True}
+        def guard_other_external(route):
+            req = route.request
+            if req.url.startswith(BASE): return route.continue_()
+            data = unquote(unquote(req.url + ' ' + str(req.headers)))
+            markers = ['PRIVATE_NAME_SENTINEL', 'private@example.invalid', '5551239876', 'PRIVATE_MESSAGE_SENTINEL', 'PRIVATE_COMPANY_SENTINEL']
+            if req.url.startswith('https://www.googletagmanager.com/gtag/js') and not any(m in data for m in markers):
+                return route.continue_()
+            return route.abort()
+        self.context.route('**/*', guard_other_external)
         def handle_inquiry(route):
             self.submissions.append(1)
             route.fulfill(status=self.status_code, content_type='application/json', body=json.dumps(self.payload))
@@ -43,7 +52,7 @@ class InquiryAnalyticsTest(unittest.TestCase):
         self.context.close()
 
     def fill_form(self, inquiry_type):
-        self.page.goto(BASE + '/start-a-project?product=pdrn-recovery-ampoule&sourceUrl=%2Fproducts%2Fprivate%3Femail%3Dprivate%2540example.invalid', wait_until='domcontentloaded')
+        self.page.goto(BASE + '/start-a-project?product=pdrn-recovery-ampoule&source=%2Fproducts&ignored=private%40example.invalid', wait_until='domcontentloaded')
         self.page.wait_for_function("typeof window.gtag === 'function'", timeout=15000)
         self.page.get_by_label('Full Name', exact=True).fill('PRIVATE_NAME_SENTINEL')
         self.page.get_by_label('Company', exact=True).fill('PRIVATE_COMPANY_SENTINEL')
@@ -163,8 +172,9 @@ class InquiryAnalyticsTest(unittest.TestCase):
         self.page.goto(BASE + '/components/vials', wait_until='domcontentloaded')
         link = self.page.locator('a[href*="inquiryType=start-project"]').first
         href = link.get_attribute('href')
-        self.assertIn('productName=Vials', href)
-        self.assertIn('sourceUrl=%2Fcomponents%2Fvials', href)
+        self.assertIn('component=vials', href)
+        self.assertIn('source=%2Fcomponents', href)
+        self.assertNotIn('productName=', href)
         self.assertNotIn('productCode=', href)
         self.page.goto(BASE + href, wait_until='domcontentloaded')
         self.assertEqual(self.page.get_by_label('Product / Packaging Interest').input_value(), 'Vials')
