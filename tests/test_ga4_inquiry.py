@@ -66,7 +66,11 @@ class InquiryAnalyticsTest(unittest.TestCase):
         button = self.page.locator('button[type="submit"]')
         button.evaluate("button => { const form=button.form; form.requestSubmit(); form.requestSubmit(); }")
         self.page.get_by_text('Your inquiry has been received.', exact=False).wait_for(timeout=10000)
-        self.page.wait_for_timeout(2000)
+        # The real tag loads asynchronously and may batch its collection request.
+        for _ in range(24):
+            if any('en=generate_lead' in unquote(unquote(item)) for item in self.collect):
+                break
+            self.page.wait_for_timeout(500)
         self.assertEqual(len(self.submissions), 1)
         commands = self.page.evaluate("Array.from(window.dataLayer || []).filter(x => x[0] === 'event' && x[1] === 'generate_lead').map(x => Array.from(x))")
         self.assertEqual(len(commands), 1, commands)
