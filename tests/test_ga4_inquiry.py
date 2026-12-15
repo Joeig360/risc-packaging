@@ -138,6 +138,33 @@ class InquiryAnalyticsTest(unittest.TestCase):
         self.assertNotIn('product_id', params)
         self.assertNotIn('product_code', params)
 
+    def test_edited_product_does_not_leak_into_submit_or_error(self):
+        self.status_code = 502
+        self.payload = {'success': False}
+        self.fill_form('samples')
+        self.page.get_by_label('Product / System Name').fill('A different product')
+        self.page.locator('button[type="submit"]').click()
+        self.page.locator('form p[role=alert]').wait_for()
+        events = self.page.evaluate("Array.from(window.dataLayer || []).filter(x => ['inquiry_form_open','inquiry_form_submit','inquiry_form_error'].includes(x.event))")
+        opened = next(x for x in events if x['event'] == 'inquiry_form_open')
+        self.assertEqual(opened['product_code'], 'PDRN01')
+        for event in events:
+            if event['event'] in ('inquiry_form_submit', 'inquiry_form_error'):
+                self.assertNotIn('product_code', event)
+                self.assertNotIn('product_id', event)
+        self.assertTrue(any(x['event'] == 'inquiry_form_submit' for x in events))
+        self.assertTrue(any(x['event'] == 'inquiry_form_error' for x in events))
+
+    def test_component_inquiry_prefills_name_and_source(self):
+        self.page.goto(BASE + '/components/vials', wait_until='domcontentloaded')
+        link = self.page.locator('a[href*="inquiryType=start-project"]').first
+        href = link.get_attribute('href')
+        self.assertIn('productName=Vials', href)
+        self.assertIn('sourceUrl=%2Fcomponents%2Fvials', href)
+        self.assertNotIn('productCode=', href)
+        self.page.goto(BASE + href, wait_until='domcontentloaded')
+        self.assertEqual(self.page.get_by_label('Product / Packaging Interest').input_value(), 'Vials')
+
 if __name__ == '__main__': unittest.main(verbosity=2)
 
 

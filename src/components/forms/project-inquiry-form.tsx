@@ -56,7 +56,7 @@ export function ProjectInquiryForm({ initialProduct, initialContext = {} }: { in
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState("");
 
-  useEffect(() => { analyticsEvent("inquiry_form_open", openedValues.current, initialProduct?.code); }, [initialProduct?.code]);
+  useEffect(() => { analyticsEvent("inquiry_form_open", openedValues.current, initialProduct?.code, initialProduct?.slug); }, [initialProduct?.code, initialProduct?.slug]);
   function update(field: keyof FormValues, value: string | string[] | boolean) { setValues((current) => ({ ...current, [field]: value, ...(field === "productName" && value !== initialProduct?.name ? { productSlug: "", productCode: "" } : {}) })); setErrors((current) => ({ ...current, [field]: undefined })); }
   function updateFiles(selected: File[]) {
     const totalBytes = selected.reduce((total, file) => total + file.size, 0);
@@ -80,17 +80,18 @@ export function ProjectInquiryForm({ initialProduct, initialContext = {} }: { in
       setStatus("error");
       return;
     }
-    isSubmitting.current = true; setStatus("submitting"); setErrors({}); setFormError(""); analyticsEvent("inquiry_form_submit", values, initialProduct?.code);
+    const associatedProduct = values.productSlug && values.productSlug === initialProduct?.slug ? initialProduct : undefined;
+    isSubmitting.current = true; setStatus("submitting"); setErrors({}); setFormError(""); analyticsEvent("inquiry_form_submit", values, associatedProduct?.code, associatedProduct?.slug);
     try {
       const formData = new FormData();
       formData.append("payload", JSON.stringify(values));
       files.forEach((file) => formData.append("files", file));
       const response = await fetch("/api/inquiries", { method: "POST", body: formData });
-      if (response.status === 429) { setFormError("You've made several requests recently. Please wait a few minutes and try again."); setStatus("error"); isSubmitting.current = false; return; }
+      if (response.status === 429) { setFormError("You've made several requests recently. Please wait a few minutes and try again."); setStatus("error"); isSubmitting.current = false; analyticsEvent("inquiry_form_error", values, associatedProduct?.code, associatedProduct?.slug); return; }
       const result = await response.json() as { success?: boolean; error?: string; fieldErrors?: InquiryFieldErrors };
-      if (!response.ok || result.success !== true) { setErrors(result.fieldErrors ?? {}); setFormError(result.error ?? "We could not submit your inquiry. Please try again."); setStatus("error"); isSubmitting.current = false; analyticsEvent("inquiry_form_error", values, initialProduct?.code); return; }
-      setStatus("success"); if (!values.website?.trim()) analyticsEvent("inquiry_form_success", values, values.productSlug ? initialProduct?.code : undefined, values.productSlug);
-    } catch { setFormError("We could not submit your inquiry. Please check your connection and try again."); setStatus("error"); isSubmitting.current = false; analyticsEvent("inquiry_form_error", values, initialProduct?.code); }
+      if (!response.ok || result.success !== true) { setErrors(result.fieldErrors ?? {}); setFormError(result.error ?? "We could not submit your inquiry. Please try again."); setStatus("error"); isSubmitting.current = false; analyticsEvent("inquiry_form_error", values, associatedProduct?.code, associatedProduct?.slug); return; }
+      setStatus("success"); if (!values.website?.trim()) analyticsEvent("inquiry_form_success", values, associatedProduct?.code, associatedProduct?.slug);
+    } catch { setFormError("We could not submit your inquiry. Please check your connection and try again."); setStatus("error"); isSubmitting.current = false; analyticsEvent("inquiry_form_error", values, associatedProduct?.code, associatedProduct?.slug); }
   }
   if (status === "success") return <div className="border-l-2 border-accent bg-paper px-5 py-6" role="status"><p className="font-display text-3xl">Thank you.</p><p className="mt-3 max-w-lg text-sm leading-6 text-slate">Your inquiry has been received. Our team will review the project details and follow up shortly.</p></div>;
 
