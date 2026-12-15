@@ -38,7 +38,9 @@ export async function getPublishedCatalog() {
     const specs = Array.isArray(doc.publicSpecifications) ? doc.publicSpecifications.map(record) : [];
     const format = clean(specs.find(x => x._key === "format")?.value, 100);
     const size = clean(specs.find(x => x._key === "size")?.value, 100);
-    const description = clean(doc.publicDescription,2000);
+    const originalDescription = clean(doc.publicDescription,2000);
+    // Correct the known legacy template without changing published CMS records.
+    const description = originalDescription === "A ampoule product direction for private label and custom packaging." ? "An ampoule product direction for private label and custom packaging." : originalDescription;
     return {...base,filterFormat:base.format,descriptionOverride:description && description!==base.shortDescription ? description : undefined,name:doc.name===base.name ? base.name : clean(doc.name,160)||base.name,shortDescription:description||base.shortDescription,format:format||base.format,size:size||base.size,heroImage:images[0]||base.heroImage,gallery:images.length?images:base.gallery};
   });
   const categoryDocs = Array.isArray(data.categories) ? data.categories.map(record) : [];
