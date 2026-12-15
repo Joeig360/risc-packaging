@@ -50,7 +50,6 @@ export function ProductDetailSample({ product }: { product: B2BProduct }) {
   const detail = sampleDetails[product.slug];
   const context = {
     productName: product.name,
-    productCode: product.name,
     productSlug: product.slug,
     sourceUrl: `/products/${product.slug}`,
   };
