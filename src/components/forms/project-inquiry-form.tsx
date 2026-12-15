@@ -16,7 +16,7 @@ declare global { interface Window { dataLayer?: unknown[]; gtag?: (...args: unkn
 // Only fixed route categories are sent: sourceUrl and the editable productCode can contain customer input.
 function analyticsSource(source: string) {
   if (source === "/") return "/";
-  for (const route of ["/products", "/skincare-products", "/packaging-systems", "/solutions", "/start-a-project"]) {
+  for (const route of ["/products", "/skincare-products", "/packaging-systems", "/components", "/solutions", "/start-a-project"]) {
     if (source === route || source.startsWith(`${route}/`) || source.startsWith(`${route}#`) || source.startsWith(`${route}?`)) return route;
   }
   return "/start-a-project";
