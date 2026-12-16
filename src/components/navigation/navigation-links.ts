@@ -4,6 +4,6 @@ export const navigationLinks = [
   { href: "/packaging-systems", label: "Packaging Systems" },
   { href: "/components", label: "Components" },
   { href: "/capabilities", label: "Capabilities" },
-  { href: "/projects", label: "Projects" },
+  { href: "/projects", label: "Concepts" },
   { href: "/about", label: "About" },
 ];

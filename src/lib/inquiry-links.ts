@@ -5,14 +5,15 @@ type InquiryContext = {
   productName?: string;
   productCode?: string;
   productSlug?: string;
+  componentSlug?: string;
   sourceUrl?: string;
 };
 
-export function inquiryHref({ inquiryType, productName, productCode, productSlug, sourceUrl }: InquiryContext) {
+export function inquiryHref({ inquiryType, productSlug, componentSlug, sourceUrl }: InquiryContext) {
   const query = new URLSearchParams({ inquiryType });
-  if (productName) query.set("productName", productName);
-  if (productCode) query.set("productCode", productCode);
   if (productSlug) query.set("product", productSlug);
-  if (sourceUrl) query.set("sourceUrl", sourceUrl);
+  if (componentSlug) query.set("component", componentSlug);
+  const source = sourceUrl === "/" ? "/" : ["/products", "/skincare-products", "/packaging-systems", "/components", "/solutions"].find((path) => sourceUrl === path || sourceUrl?.startsWith(`${path}/`) || sourceUrl?.startsWith(`${path}#`));
+  if (source) query.set("source", source);
   return `/start-a-project?${query.toString()}`;
 }

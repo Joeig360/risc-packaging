@@ -5,14 +5,28 @@ import Link from "next/link";
 import { maxReferenceFiles, maxReferenceFileSizeBytes, maxReferenceFilesTotalBytes, referenceFileExtensions, inquiryLabels, inquiryTypes, normalizeInquiry, validateInquiry, type InquiryFieldErrors, type InquiryPayload, type InquiryType } from "@/lib/inquiry";
 import { TurnstileWidget } from "@/components/forms/turnstile-widget";
 import type { InquiryProduct } from "@/lib/inquiry-products";
+import { analyticsLocation, analyticsPath } from "@/lib/analytics-privacy";
 
 type FormValues = Omit<InquiryPayload, "customizationInterests"> & { customizationInterests: string[] };
 const businessAreas = ["Packaging", "Skincare", "Both"];
 const customizationOptions = ["Formula", "Packaging", "Branding", "Components"];
 const emptyValues: FormValues = { inquiryType: "start-project", fullName: "", company: "", email: "", country: "", phone: "", message: "", businessArea: "", quantity: "", launchTiming: "", productName: "", productCode: "", productSlug: "", shippingCountry: "", customizationInterests: [], sourceUrl: "/start-a-project", website: "", consent: false, turnstileToken: "" };
 
-declare global { interface Window { dataLayer?: Record<string, unknown>[] } }
-function analyticsEvent(name: string, values: FormValues) { if (typeof window !== "undefined" && Array.isArray(window.dataLayer)) window.dataLayer.push({ event: name, inquiry_type: values.inquiryType, source_page: values.sourceUrl, product_code: values.productCode || undefined }); }
+declare global { interface Window { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void } }
+
+function analyticsEvent(name: string, values: FormValues, trustedProductCode?: string, trustedSlug?: string) {
+  if (typeof window === "undefined" || process.env.NEXT_PUBLIC_ENABLE_ANALYTICS !== "true" || process.env.NEXT_PUBLIC_ANALYTICS_PRIVACY_VERIFIED !== "true") return;
+  const source = analyticsPath(values.sourceUrl);
+  const productCode = trustedProductCode && /^[A-Z0-9_-]{1,40}$/i.test(trustedProductCode) ? trustedProductCode : undefined;
+  const productId = trustedSlug && /^[a-z0-9-]{1,160}$/.test(trustedSlug) ? trustedSlug : undefined;
+  const params = { inquiry_type: values.inquiryType, source_page: source, ...(productCode ? { product_code: productCode } : {}), ...(productId ? { product_id: productId } : {}) };
+  try {
+    if (Array.isArray(window.dataLayer)) window.dataLayer.push({ event: name, ...params });
+    if (name === "inquiry_form_success" && process.env.NEXT_PUBLIC_ENABLE_ANALYTICS === "true" && process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID && typeof window.gtag === "function") {
+      window.gtag("event", "generate_lead", { ...params, send_to: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID, page_location: analyticsLocation(window.location.origin, "/start-a-project"), page_referrer: analyticsLocation(window.location.origin, source) });
+    }
+  } catch { /* Analytics must not affect inquiry submission. */ }
+}
 function FieldError({ error }: { error?: string }) { return error ? <span className="text-xs leading-5 text-[#9e3d30]">{error}</span> : null; }
 
 type InquiryFormContext = { inquiryType?: string; sourceUrl?: string; productCode?: string; productName?: string };
@@ -24,7 +38,7 @@ export function ProjectInquiryForm({ initialProduct, initialContext = {} }: { in
     const candidateSource = initialContext.sourceUrl;
     const sourceUrl = candidateSource?.startsWith("/") && !candidateSource.startsWith("//") ? candidateSource : "/start-a-project";
     const productSlug = initialProduct?.slug ?? "";
-    return { ...emptyValues, inquiryType, sourceUrl, productName: initialProduct?.name ?? initialContext.productName ?? "", productCode: initialProduct?.code ?? initialContext.productCode ?? "", productSlug };
+    return { ...emptyValues, inquiryType, sourceUrl, productName: initialProduct?.name ?? initialContext.productName ?? "", productCode: initialProduct ? initialProduct.code ?? "" : initialContext.productCode ?? "", productSlug };
   });
   const openedValues = useRef(values);
   const isSubmitting = useRef(false);
@@ -34,8 +48,8 @@ export function ProjectInquiryForm({ initialProduct, initialContext = {} }: { in
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState("");
 
-  useEffect(() => { analyticsEvent("inquiry_form_open", openedValues.current); }, []);
-  function update(field: keyof FormValues, value: string | string[] | boolean) { setValues((current) => ({ ...current, [field]: value })); setErrors((current) => ({ ...current, [field]: undefined })); }
+  useEffect(() => { analyticsEvent("inquiry_form_open", openedValues.current, initialProduct?.code, initialProduct?.slug); }, [initialProduct?.code, initialProduct?.slug]);
+  function update(field: keyof FormValues, value: string | string[] | boolean) { setValues((current) => ({ ...current, [field]: value, ...(field === "productName" && value !== initialProduct?.name ? { productSlug: "", productCode: "" } : {}) })); setErrors((current) => ({ ...current, [field]: undefined })); }
   function updateFiles(selected: File[]) {
     const totalBytes = selected.reduce((total, file) => total + file.size, 0);
     const invalid = selected.find((file) => !referenceFileExtensions.includes(file.name.split(".").pop()?.toLowerCase() as typeof referenceFileExtensions[number]) || file.size > maxReferenceFileSizeBytes);
@@ -58,17 +72,18 @@ export function ProjectInquiryForm({ initialProduct, initialContext = {} }: { in
       setStatus("error");
       return;
     }
-    isSubmitting.current = true; setStatus("submitting"); setErrors({}); setFormError(""); analyticsEvent("inquiry_form_submit", values);
+    const associatedProduct = values.productSlug && values.productSlug === initialProduct?.slug ? initialProduct : undefined;
+    isSubmitting.current = true; setStatus("submitting"); setErrors({}); setFormError(""); analyticsEvent("inquiry_form_submit", values, associatedProduct?.code, associatedProduct?.slug);
     try {
       const formData = new FormData();
       formData.append("payload", JSON.stringify(values));
       files.forEach((file) => formData.append("files", file));
       const response = await fetch("/api/inquiries", { method: "POST", body: formData });
-      if (response.status === 429) { setFormError("You've made several requests recently. Please wait a few minutes and try again."); setStatus("error"); isSubmitting.current = false; return; }
+      if (response.status === 429) { setFormError("You've made several requests recently. Please wait a few minutes and try again."); setStatus("error"); isSubmitting.current = false; analyticsEvent("inquiry_form_error", values, associatedProduct?.code, associatedProduct?.slug); return; }
       const result = await response.json() as { success?: boolean; error?: string; fieldErrors?: InquiryFieldErrors };
-      if (!response.ok || !result.success) { setErrors(result.fieldErrors ?? {}); setFormError(result.error ?? "We could not submit your inquiry. Please try again."); setStatus("error"); isSubmitting.current = false; analyticsEvent("inquiry_form_error", values); return; }
-      setStatus("success"); analyticsEvent("inquiry_form_success", values);
-    } catch { setFormError("We could not submit your inquiry. Please check your connection and try again."); setStatus("error"); isSubmitting.current = false; analyticsEvent("inquiry_form_error", values); }
+      if (!response.ok || result.success !== true) { setErrors(result.fieldErrors ?? {}); setFormError(result.error ?? "We could not submit your inquiry. Please try again."); setStatus("error"); isSubmitting.current = false; analyticsEvent("inquiry_form_error", values, associatedProduct?.code, associatedProduct?.slug); return; }
+      setStatus("success"); if (!values.website?.trim()) analyticsEvent("inquiry_form_success", values, associatedProduct?.code, associatedProduct?.slug);
+    } catch { setFormError("We could not submit your inquiry. Please check your connection and try again."); setStatus("error"); isSubmitting.current = false; analyticsEvent("inquiry_form_error", values, associatedProduct?.code, associatedProduct?.slug); }
   }
   if (status === "success") return <div className="border-l-2 border-accent bg-paper px-5 py-6" role="status"><p className="font-display text-3xl">Thank you.</p><p className="mt-3 max-w-lg text-sm leading-6 text-slate">Your inquiry has been received. Our team will review the project details and follow up shortly.</p></div>;
 

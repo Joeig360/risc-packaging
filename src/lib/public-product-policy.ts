@@ -50,7 +50,8 @@ const approvedPackagingNames: Readonly<Record<string, string>> = {
 /** Explicit allowlist: raw product objects must never cross the client boundary. */
 export function publicB2BProduct(product: B2BProduct): B2BProduct {
   const name = approvedPackagingNames[product.slug] ?? publicProductText(product.name);
-  const shortDescription = `A ${product.format.toLowerCase()} product direction for private label and custom packaging.`;
+  const article = product.format.toLowerCase() === "ampoule" ? "An" : "A";
+  const shortDescription = `${article} ${product.format.toLowerCase()} product direction for private label and custom packaging.`;
   return {
     slug: product.slug, name, collection: product.collection, category: product.category,
     format: product.format, size: product.size,
