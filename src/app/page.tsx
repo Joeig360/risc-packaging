@@ -5,6 +5,7 @@ import { getPublishedCatalog } from "@/lib/sanity-products";
 import { connection } from "next/server";
 
 export const metadata = createMetadata({
+  title: "Skincare Product Development & Custom Packaging | SOOYAN",
   description: "Explore SOOYAN skincare and beauty products, private label, custom packaging, product development and project coordination.",
 });
 
